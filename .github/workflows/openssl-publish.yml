@@ -8,10 +8,9 @@
 #   breachsafe-openssl-backup  INSURANCE. Nothing builds from it.
 #
 # workflow_dispatch only. Producing these is a deliberate act, never a side
-# effect of an ordinary build. openssl102u extracts a prefix BreachSAFE already
-# published, from a digest-pinned BreachSAFE image. openssl40 compiles: a
-# weak-cipher build exists in no published image, so there is nothing to extract
-# it from.
+# effect of an ordinary build. openssl102u and openssl40 compile from verified
+# upstream source; openssl35weak is also rebuilt from source so its weak-cipher
+# contract is explicit and reproducible.
 #
 # Native runner per arch. No QEMU, for the same reason build-and-push.yml gives.
 

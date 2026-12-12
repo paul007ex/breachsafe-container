@@ -27,10 +27,10 @@
 # can still carry SSLv3. That keeps SSLv3 evidence on a supported runtime instead
 # of resting it on the EOL 1.0.2u binary.
 #
-# One target extracts; three compile. Extraction copies the modern baseline that
-# BreachSAFE already published from a digest-pinned image. The weak variants
-# compile verified upstream source because there is no binary to extract for
-# those deliberately non-default cipher surfaces.
+# One target extracts; three compile. Extraction copies the modern stock
+# baseline from a digest-pinned BreachSAFE image. The weak variants compile
+# verified upstream source because their deliberately non-default cipher
+# surfaces must be explicit and reproducible.
 #
 # Rebuild only when a version pin changes. Producing a NEW OpenSSL version is a
 # separate, deliberate act and is not part of any ordinary image build; the
@@ -48,7 +48,8 @@
 #     -t ghcr.io/paul007ex/breachsafe-openssl:1.0.2u \
 #     -t ghcr.io/paul007ex/breachsafe-openssl-backup:1.0.2u openssl/
 
-# The BreachSAFE image that already carries the 1.0.2u prefix, pinned by digest.
+# The BreachSAFE image carrying the stock 3.5.8 prefix used as the modern
+# baseline, pinned by digest.
 ARG SOURCE_IMAGE=ghcr.io/paul007ex/breachsafe-container:3.14-openssl3.5@sha256:15eb1539a7a0045b6eaae18d636802c34d1ec8dde12f7814dd4d6dd6689fd285
 
 FROM ${SOURCE_IMAGE} AS source
