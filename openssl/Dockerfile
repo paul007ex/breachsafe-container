@@ -27,10 +27,10 @@
 # can still carry SSLv3. That keeps SSLv3 evidence on a supported runtime instead
 # of resting it on the EOL 1.0.2u binary.
 #
-# One target extracts; two compile. Extraction copies binaries BreachSAFE already
-# published, from a digest-pinned BreachSAFE image, so no third-party bytes enter.
-# The weak builds compile, because a weak-cipher build exists in no published
-# image and there is nothing to extract one from.
+# One target extracts; three compile. Extraction copies the modern baseline that
+# BreachSAFE already published from a digest-pinned image. The weak variants
+# compile verified upstream source because there is no binary to extract for
+# those deliberately non-default cipher surfaces.
 #
 # Rebuild only when a version pin changes. Producing a NEW OpenSSL version is a
 # separate, deliberate act and is not part of any ordinary image build; the
@@ -362,12 +362,63 @@ LABEL org.opencontainers.image.title="breachsafe-openssl" \
 COPY --from=ossl35-weak /opt/openssl /opt/openssl
 
 # ---------------------------------------------------------------------------
+# OpenSSL 1.0.2u source. This is the EOL compatibility runtime, so it is built
+# separately from the modern lanes and never becomes the default OpenSSL.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171 AS ossl102u-src
+
+ARG OPENSSL102U_VERSION=1.0.2u
+ARG OPENSSL102U_SHA256=ecd0c6ffb493dd06707d38b14bb4d8c2288bb7033735606569d8f90f89669d16
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         build-essential ca-certificates curl perl make \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    mkdir -p /src; \
+    curl -fsSL -o /tmp/openssl.tar.gz \
+      "https://www.openssl.org/source/old/1.0.2/openssl-${OPENSSL102U_VERSION}.tar.gz"; \
+    echo "${OPENSSL102U_SHA256}  /tmp/openssl.tar.gz" | sha256sum --check --strict; \
+    tar --extract --gzip --strip-components=1 --file /tmp/openssl.tar.gz --directory /src; \
+    rm -f /tmp/openssl.tar.gz
+
+WORKDIR /src
+
+# 1.0.2 defaults to OPENSSL_NO_WEAK_SSL_CIPHERS. Without this flag the build
+# contains RC4/3DES/IDEA but silently omits EXPORT and single-DES suites. The
+# explicit enable is the difference between a weak runtime and a partial one.
+FROM ossl102u-src AS ossl102u-all
+
+RUN set -eux; \
+    ./config --prefix=/opt/openssl-legacy --openssldir=/opt/openssl-legacy/ssl \
+      shared enable-weak-ssl-ciphers enable-ssl2 enable-ssl3 enable-ssl3-method \
+      "-Wl,-rpath,/opt/openssl-legacy/lib64:/opt/openssl-legacy/lib"; \
+    make -j"$(nproc)" build_libs; \
+    make -j"$(nproc)" build_apps; \
+    make install_sw
+
+# Build gate: every cipher family needed by the legacy compatibility lane must
+# be present in the resulting executable. This catches a stock/partial build.
+RUN set -eux; \
+    export LD_LIBRARY_PATH=/opt/openssl-legacy/lib64:/opt/openssl-legacy/lib; \
+    O=/opt/openssl-legacy/bin/openssl; \
+    "$O" version | grep -qF "OpenSSL ${OPENSSL102U_VERSION}"; \
+    for spec in DES 3DES RC4 IDEA EXPORT NULL; do \
+      n="$("$O" ciphers "$spec" 2>/dev/null | tr ':' '\n' | grep -c . || true)"; \
+      [ "$n" -gt 0 ] || { echo "${spec}: 0 suites, build did not enable ${spec}" >&2; exit 1; }; \
+      echo "${spec}: ${n} suites"; \
+    done; \
+    echo "All required legacy cipher families present"
+
+# ---------------------------------------------------------------------------
 # OpenSSL 1.0.2u. EOL by design: the compatibility lane measures what a weak
 # client can still negotiate. Never link a product against this.
+# Compiled with all legacy cipher families, including EXPORT and single-DES.
 # ---------------------------------------------------------------------------
 FROM scratch AS openssl102u
 LABEL org.opencontainers.image.title="breachsafe-openssl" \
-      org.opencontainers.image.description="OpenSSL 1.0.2u prefix for the BreachSAFE legacy compatibility lane. EOL by design, evidence collection only." \
+      org.opencontainers.image.description="OpenSSL 1.0.2u prefix for the BreachSAFE legacy compatibility lane with all legacy cipher families. EOL by design, evidence collection only." \
       org.opencontainers.image.vendor="BreachSAFE" \
       org.opencontainers.image.source="https://github.com/paul007ex/breachsafe-container" \
       org.opencontainers.image.base.name="ghcr.io/paul007ex/breachsafe-container" \
@@ -377,5 +428,6 @@ LABEL org.opencontainers.image.title="breachsafe-openssl" \
       org.opencontainers.image.version="1.0.2u" \
       io.breachsafe.openssl.version="1.0.2u" \
       io.breachsafe.openssl.prefix="/opt/openssl-legacy" \
-      io.breachsafe.openssl.eol="true"
-COPY --from=source /opt/openssl-legacy /opt/openssl-legacy
+      io.breachsafe.openssl.eol="true" \
+      io.breachsafe.openssl.cipher-coverage="all-legacy"
+COPY --from=ossl102u-all /opt/openssl-legacy /opt/openssl-legacy
