@@ -1,3 +1,6 @@
 *.pyc
 __pycache__/
 .venv/
+
+# Locally unpacked compatibility artifacts; published through GitHub Releases.
+local-artifacts/
