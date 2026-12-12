@@ -5,7 +5,7 @@
 # Multi-stage:
 #   (a) openssl-build : OpenSSL 3.5.8 LTS, pulled prebuilt and digest-pinned from
 #                       ghcr.io/paul007ex/breachsafe-openssl, --prefix=/opt/openssl
-#   (a2) openssl-legacy-build : OpenSSL 1.0.2u, same source, --prefix=/opt/openssl-legacy,
+#   (a2) openssl-legacy-build : OpenSSL 1.0.2u, same published prefix, --prefix=/opt/openssl-legacy,
 #                       for the legacy compatibility lane
 #   (b) tool-fetch    : pinned release binaries (gitleaks, cyclonedx-cli, cosign, just),
 #                       SHA256-verified per arch
